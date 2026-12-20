@@ -3,6 +3,7 @@ import {
   Home,
   Building2,
   Folder,
+  Mail,
   Bot,
   Layers,
   Box,
@@ -40,6 +41,12 @@ export const Sidebar = ({
       name: 'Facility Profile', 
       icon: Building2, 
       path: '/app/register-facility',
+      hidden: !isManufacturer
+    },
+    { 
+      name: 'Brand Inquiries', 
+      icon: Mail, 
+      path: '/app/inquiries',
       hidden: !isManufacturer
     },
     { 

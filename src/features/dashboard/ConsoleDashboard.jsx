@@ -10,29 +10,33 @@ import {
   Plus,
   RefreshCw,
   DollarSign,
-  Building2
+  Building2,
+  Mail
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { getBrandRfqs, getAllRfqs, getManufacturerQuotes } from '../../services/sourcingService';
-import { getAllManufacturers } from '../../services/marketplaceService';
+import { getAllManufacturers, getMyInquiries } from '../../services/marketplaceService';
 
 export const ConsoleDashboard = () => {
   const { user, isBrand, isManufacturer, role } = useAuth();
   const [rfqs, setRfqs] = useState([]);
   const [factories, setFactories] = useState([]);
   const [myQuotes, setMyQuotes] = useState([]);
+  const [inquiries, setInquiries] = useState([]);
   const [loading, setLoading] = useState(true);
 
   const fetchDashboardData = async () => {
     setLoading(true);
     try {
       if (isManufacturer) {
-        const [allRfqsData, quotesData] = await Promise.allSettled([
+        const [allRfqsData, quotesData, inquiriesData] = await Promise.allSettled([
           getAllRfqs(),
           getManufacturerQuotes(),
+          getMyInquiries(),
         ]);
         if (allRfqsData.status === 'fulfilled') setRfqs(Array.isArray(allRfqsData.value) ? allRfqsData.value : []);
         if (quotesData.status === 'fulfilled') setMyQuotes(Array.isArray(quotesData.value) ? quotesData.value : []);
+        if (inquiriesData.status === 'fulfilled') setInquiries(Array.isArray(inquiriesData.value) ? inquiriesData.value : []);
       } else {
         const [brandRfqsData, factoriesData] = await Promise.allSettled([
           getBrandRfqs(),
@@ -373,6 +377,24 @@ export const ConsoleDashboard = () => {
                       <div>
                         <span className="text-xs font-medium text-[#111111] block">Browse Sourcing Projects</span>
                         <span className="text-[11px] font-normal text-[#888880]">Submit competitive quotes</span>
+                      </div>
+                    </div>
+                    <ArrowRight size={14} className="text-[#888880] group-hover:text-[#111111] transition-colors" />
+                  </Link>
+
+                  <Link
+                    to="/app/inquiries"
+                    className="flex items-center justify-between p-3 rounded-xl bg-[#fbfbfa] hover:bg-[#f6f6f3] border border-[#e8e8e5] transition-all group"
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <div className="w-8 h-8 rounded-lg bg-white border border-[#e8e8e5] flex items-center justify-center text-[#854d0e] shadow-2xs group-hover:scale-105 transition-transform">
+                        <Mail size={16} />
+                      </div>
+                      <div>
+                        <span className="text-xs font-medium text-[#111111] block">
+                          Brand Inquiries ({inquiries.length})
+                        </span>
+                        <span className="text-[11px] font-normal text-[#888880]">View direct messages from brands</span>
                       </div>
                     </div>
                     <ArrowRight size={14} className="text-[#888880] group-hover:text-[#111111] transition-colors" />

@@ -13,7 +13,7 @@ import {
   X
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { searchManufacturers, registerManufacturer } from '../../services/marketplaceService';
+import { searchManufacturers, registerManufacturer, createInquiry } from '../../services/marketplaceService';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
 import Modal from '../../components/ui/Modal';
@@ -34,6 +34,7 @@ export const FactorySearch = () => {
   const [contactSubject, setContactSubject] = useState('');
   const [contactMessage, setContactMessage] = useState('');
   const [contactSending, setContactSending] = useState(false);
+  const [contactError, setContactError] = useState('');
 
   // View Details Modal
   const [selectedFactoryForDetails, setSelectedFactoryForDetails] = useState(null);
@@ -81,17 +82,31 @@ export const FactorySearch = () => {
     setTimeout(fetchFactories, 0);
   };
 
-  const handleContactSubmit = (e) => {
+  const handleContactSubmit = async (e) => {
     e.preventDefault();
+    const manufacturerId = selectedFactoryForContact?.id;
+    if (!manufacturerId) {
+      setContactError('Unable to identify this manufacturer. Please try again.');
+      return;
+    }
+
     setContactSending(true);
-    setTimeout(() => {
-      setContactSending(false);
+    setContactError('');
+    try {
+      await createInquiry(manufacturerId, {
+        subject: contactSubject.trim(),
+        message: contactMessage.trim(),
+      });
       setActionSuccess(`Inquiry sent to ${selectedFactoryForContact?.factoryname || 'factory'} successfully!`);
       setSelectedFactoryForContact(null);
       setContactSubject('');
       setContactMessage('');
       setTimeout(() => setActionSuccess(''), 4000);
-    }, 800);
+    } catch (err) {
+      setContactError(err.response?.data?.message || err.message || 'Failed to send inquiry. Please try again.');
+    } finally {
+      setContactSending(false);
+    }
   };
 
   const handleRegisterProfile = async (e) => {
@@ -335,13 +350,23 @@ export const FactorySearch = () => {
       {selectedFactoryForContact && (
         <Modal
           isOpen={!!selectedFactoryForContact}
-          onClose={() => setSelectedFactoryForContact(null)}
+          onClose={() => {
+            setSelectedFactoryForContact(null);
+            setContactError('');
+          }}
           title={`Inquire with: ${selectedFactoryForContact.factoryname}`}
         >
           <form onSubmit={handleContactSubmit} className="space-y-4 font-sans">
             <p className="text-xs text-[#888880] font-normal">
               Direct communication link to technical procurement at <strong>{selectedFactoryForContact.factoryname}</strong> ({selectedFactoryForContact.location}).
             </p>
+
+            {contactError && (
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-center gap-2">
+                <X size={14} className="text-rose-600 shrink-0" />
+                <span>{contactError}</span>
+              </div>
+            )}
 
             <Input
               label="Inquiry Subject"

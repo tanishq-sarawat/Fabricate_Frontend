@@ -7,6 +7,7 @@ import FactorySearch from '../features/marketplace/FactorySearch';
 import RFQTracker from '../features/sourcing/RFQTracker';
 import ConsoleDashboard from '../features/dashboard/ConsoleDashboard';
 import RegisterFacility from '../features/marketplace/RegisterFacility';
+import Inquiries from '../features/marketplace/Inquiries';
 import Navbar from '../components/Navbar';
 import Sidebar from '../components/Sidebar';
 import LandingPage from '../features/landing/LandingPage';
@@ -18,7 +19,7 @@ import { useAuth } from '../context/AuthContext';
 
 // App Layout enclosing full-width Navbar, Sidebar, and Keychain AI Assistant
 const AppLayout = () => {
-  const { isBrand } = useAuth();
+  const { isBrand, isManufacturer } = useAuth();
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
 
@@ -52,6 +53,7 @@ const AppLayout = () => {
               <Route path="/" element={<ConsoleDashboard />} />
               <Route path="/sourcing" element={<RFQTracker />} />
               <Route path="/register-facility" element={<RegisterFacility />} />
+              <Route path="/inquiries" element={isManufacturer ? <Inquiries /> : <Navigate to="/app" replace />} />
               <Route path="/marketplace" element={isBrand ? <FactorySearch /> : <Navigate to="/app" replace />} />
               <Route path="*" element={<Navigate to="/app" replace />} />
             </Routes>

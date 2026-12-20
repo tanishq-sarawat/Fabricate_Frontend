@@ -17,6 +17,12 @@ import {
 } from 'lucide-react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import {
+  getNotifications,
+  markNotificationRead,
+  clearSelectedNotifications,
+  clearAllNotifications,
+} from '../services/notificationService';
 
 interface NavbarProps {
   onToggleMobileSidebar?: () => void;
@@ -31,6 +37,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileSidebar }) => {
   const [showFacilityMenu, setShowFacilityMenu] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [selectedFacility, setSelectedFacility] = useState('Main Facility');
+  const [notifications, setNotifications] = useState<any[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [sectionCounts, setSectionCounts] = useState<Record<string, number>>({});
+  const [selectedNotifIds, setSelectedNotifIds] = useState<number[]>([]);
+  const [activeSectionFilter, setActiveSectionFilter] = useState<string>('ALL');
 
   const profileRef = useRef<HTMLDivElement>(null);
   const facilityRef = useRef<HTMLDivElement>(null);
@@ -59,6 +70,89 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileSidebar }) => {
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
+
+  const fetchNotifications = async () => {
+    try {
+      const data = await getNotifications();
+      setNotifications(Array.isArray(data?.notifications) ? data.notifications : []);
+      setUnreadCount(typeof data?.unreadCount === 'number' ? data.unreadCount : 0);
+      setSectionCounts(data?.sectionCounts || {});
+    } catch {
+      // Keep UI quiet if notification polling fails transiently
+    }
+  };
+
+  useEffect(() => {
+    fetchNotifications();
+    const interval = setInterval(fetchNotifications, 30000);
+    return () => clearInterval(interval);
+  }, []);
+
+  const toggleSelectNotif = (id: number) => {
+    setSelectedNotifIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
+  };
+
+  const handleNotificationClick = async (notif: any) => {
+    if (!notif.read) {
+      try {
+        await markNotificationRead(notif.id);
+        setNotifications((prev) =>
+          prev.map((n) => (n.id === notif.id ? { ...n, read: true } : n))
+        );
+        setUnreadCount((prev) => Math.max(0, prev - 1));
+        setSectionCounts((prev) => {
+          const next = { ...prev };
+          if (next[notif.section] > 1) next[notif.section] -= 1;
+          else delete next[notif.section];
+          return next;
+        });
+      } catch {
+        // Ignore transient read-mark error before navigation
+      }
+    }
+    setShowNotifications(false);
+    if (notif.link) {
+      navigate(notif.link);
+    }
+  };
+
+  const handleClearSelected = async () => {
+    if (selectedNotifIds.length === 0) return;
+    try {
+      await clearSelectedNotifications(selectedNotifIds);
+      setSelectedNotifIds([]);
+      await fetchNotifications();
+    } catch {
+      // Ignore transient error
+    }
+  };
+
+  const handleClearAll = async () => {
+    if (notifications.length === 0) return;
+    try {
+      await clearAllNotifications();
+      setNotifications([]);
+      setUnreadCount(0);
+      setSectionCounts({});
+      setSelectedNotifIds([]);
+    } catch {
+      // Ignore transient error
+    }
+  };
+
+  const SECTION_LABELS: Record<string, string> = {
+    SOURCING: 'Sourcing & RFQs',
+    MARKETPLACE: 'Supplier Marketplace',
+    FACILITY: 'Facility Profile',
+    INQUIRIES: 'Brand Inquiries',
+  };
+
+  const visibleNotifications =
+    activeSectionFilter === 'ALL'
+      ? notifications
+      : notifications.filter((n) => n.section === activeSectionFilter);
 
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter' && searchQuery.trim()) {
@@ -172,34 +266,137 @@ export const Navbar: React.FC<NavbarProps> = ({ onToggleMobileSidebar }) => {
             )}
           </div>
 
-          {/* 2. Notification Bell (Matches Screenshot) */}
+          {/* 2. Notification Bell (In-place dropdown, no separate page) */}
           <div className="relative" ref={notifRef}>
             <button
               onClick={() => {
-                setShowNotifications(!showNotifications);
+                const nextState = !showNotifications;
+                setShowNotifications(nextState);
                 setShowFacilityMenu(false);
                 setShowProfileMenu(false);
+                if (nextState) fetchNotifications();
               }}
               className="p-2 rounded-lg text-[#666660] hover:text-[#111111] hover:bg-[#f4f4f2] transition-colors cursor-pointer relative"
               title="Notifications"
             >
               <Bell size={16} />
-              <span className="w-1.5 h-1.5 rounded-full bg-[#f5cb39] absolute top-2 right-2 ring-1 ring-white" />
+              {unreadCount > 0 && (
+                <span className="min-w-[16px] h-4 px-1 rounded-full bg-[#f5cb39] text-[#111111] text-[10px] font-bold flex items-center justify-center absolute -top-0.5 -right-0.5 ring-2 ring-white">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
+              )}
             </button>
 
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-72 bg-white border border-[#e8e8e5] rounded-2xl shadow-xl p-4 z-50 space-y-3 font-sans text-xs animate-in fade-in slide-in-from-top-1 duration-150">
+              <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-[#e8e8e5] rounded-2xl shadow-xl p-3.5 z-50 space-y-2.5 font-sans text-xs animate-in fade-in slide-in-from-top-1 duration-150">
                 <div className="flex items-center justify-between border-b border-[#e8e8e5] pb-2">
-                  <span className="font-semibold text-[#111111]">Notifications</span>
-                  <span className="text-[10px] text-[#111111] bg-[#fef9c3] border border-[#fef08a] px-2 py-0.5 rounded-full">
-                    1 New
-                  </span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold text-[#111111]">Notifications</span>
+                    {unreadCount > 0 && (
+                      <span className="text-[10px] font-medium text-[#111111] bg-[#fef9c3] border border-[#fef08a] px-2 py-0.5 rounded-full">
+                        {unreadCount} New
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    {selectedNotifIds.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearSelected}
+                        className="text-[11px] font-medium text-rose-600 hover:text-rose-700 cursor-pointer"
+                      >
+                        Clear selected ({selectedNotifIds.length})
+                      </button>
+                    )}
+                    {notifications.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={handleClearAll}
+                        className="text-[11px] font-medium text-[#666660] hover:text-[#111111] cursor-pointer"
+                      >
+                        Clear all
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="p-2.5 rounded-xl bg-[#f8f8f7] border border-[#e8e8e5] text-xs">
-                  <p className="font-medium text-[#111111]">Facility Telemetry Active</p>
-                  <p className="text-[11px] text-[#888880] mt-0.5">
-                    Live batch telemetry and RFQ bids synced across {selectedFacility}.
-                  </p>
+
+                {/* Sections with new updates */}
+                {Object.keys(sectionCounts).length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pb-1">
+                    <button
+                      type="button"
+                      onClick={() => setActiveSectionFilter('ALL')}
+                      className={`px-2 py-0.5 rounded-full text-[10px] font-medium border cursor-pointer transition-colors ${
+                        activeSectionFilter === 'ALL'
+                          ? 'bg-[#111111] text-white border-[#111111]'
+                          : 'bg-[#f8f8f7] text-[#666660] border-[#e8e8e5] hover:text-[#111111]'
+                      }`}
+                    >
+                      All
+                    </button>
+                    {Object.entries(sectionCounts).map(([sec, count]) => (
+                      <button
+                        key={sec}
+                        type="button"
+                        onClick={() =>
+                          setActiveSectionFilter((prev) => (prev === sec ? 'ALL' : sec))
+                        }
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-medium border cursor-pointer transition-colors ${
+                          activeSectionFilter === sec
+                            ? 'bg-[#f5cb39] text-[#111111] border-[#ebd034]'
+                            : 'bg-[#fef9c3]/60 text-[#854d0e] border-[#fef08a] hover:bg-[#fef9c3]'
+                        }`}
+                      >
+                        {SECTION_LABELS[sec] || sec} ({count})
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Notification list */}
+                <div className="max-h-72 overflow-y-auto space-y-2 pr-0.5">
+                  {visibleNotifications.length === 0 ? (
+                    <div className="py-6 text-center text-[#888880] text-xs">
+                      No notifications right now.
+                    </div>
+                  ) : (
+                    visibleNotifications.map((notif) => (
+                      <div
+                        key={notif.id}
+                        className={`p-2.5 rounded-xl border transition-colors flex items-start gap-2.5 ${
+                          notif.read
+                            ? 'bg-white border-[#e8e8e5] opacity-75'
+                            : 'bg-[#f8f8f7] border-[#e5e5e2]'
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedNotifIds.includes(notif.id)}
+                          onChange={() => toggleSelectNotif(notif.id)}
+                          className="mt-1 rounded border-[#d4d4d0] text-[#111111] focus:ring-0 cursor-pointer"
+                          aria-label="Select notification"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => handleNotificationClick(notif)}
+                          className="flex-1 text-left cursor-pointer"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#854d0e]">
+                              {notif.sectionLabel || SECTION_LABELS[notif.section] || notif.section}
+                            </span>
+                            {!notif.read && (
+                              <span className="w-1.5 h-1.5 rounded-full bg-[#f5cb39] shrink-0" />
+                            )}
+                          </div>
+                          <p className="font-medium text-[#111111] mt-0.5">{notif.title}</p>
+                          <p className="text-[11px] text-[#666660] mt-0.5 leading-snug">
+                            {notif.message}
+                          </p>
+                        </button>
+                      </div>
+                    ))
+                  )}
                 </div>
               </div>
             )}
